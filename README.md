@@ -19,6 +19,19 @@ cycle while Clash Royale runs in the foreground.
 - **iOS is not possible.** Apple doesn't allow apps to capture another
   app's screen or draw persistent overlays over other foreground apps.
 
+## Offline card catalog
+
+The bundled catalog contains 123 battle cards and four Tower Troops as of
+7 November 2026. It includes card IDs and Chinese names where the upstream
+dataset has them. Tower Troops are excluded from the sample picker, and
+variable-cost cards such as Mirror and Spirit Empress are recorded without a
+fixed elixir deduction. The JSON records both catalog sources.
+
+The overlay can flag red deployment clocks as soon as it starts. When a red
+clock appears, it looks for known samples around that clock. Images in a deck
+catalog show the card artwork. The screenshot samples show the deployed units
+and effects the detector needs.
+
 ## Add deployment samples on Android
 
 1. In a friendly match or its replay, take a full portrait screenshot right

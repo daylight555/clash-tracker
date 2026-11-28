@@ -3,40 +3,34 @@ package com.example.clashtracker
 import android.content.Context
 import org.json.JSONObject
 
-/**
- * Loads card elixir costs from assets/elixir_costs.json.
- * "Mirror" is variable-cost (last card played + 1, capped at 6) and is
- * exposed separately so callers handle it explicitly rather than trusting
- * a fixed lookup value.
- */
+/** The local catalog uses the English name as the stable key for saved samples. */
 object CardDatabase {
+    private data class BattleCard(val elixir: Int?, val chineseName: String)
 
-    private var costs: Map<String, Int> = emptyMap()
-    var loaded = false
-        private set
+    private lateinit var cards: Map<String, BattleCard>
 
+    @Synchronized
     fun load(context: Context) {
-        if (loaded) return
-        val json = context.assets.open("elixir_costs.json")
-            .bufferedReader()
-            .use { it.readText() }
-
-        val root = JSONObject(json)
-        val cardsArray = root.getJSONArray("cards")
-        val map = mutableMapOf<String, Int>()
-
-        for (i in 0 until cardsArray.length()) {
-            val card = cardsArray.getJSONObject(i)
-            val name = card.getString("name")
-            if (card.isNull("elixir")) continue // e.g. Mirror — variable cost
-            map[name] = card.getInt("elixir")
+        if (::cards.isInitialized) return
+        val json = context.assets.open("elixir_costs.json").bufferedReader().use { it.readText() }
+        val rows = JSONObject(json).getJSONArray("cards")
+        cards = buildMap {
+            for (index in 0 until rows.length()) {
+                val card = rows.getJSONObject(index)
+                if (card.getString("type") == "tower_troop") continue
+                val elixir = if (card.isNull("elixir")) null else card.getInt("elixir")
+                put(card.getString("name"), BattleCard(elixir, card.optString("name_zh")))
+            }
         }
-        costs = map
-        loaded = true
     }
 
-    /** Returns null if the card name isn't recognized or has variable cost. */
-    fun costOf(cardName: String): Int? = costs[cardName]
+    /** Variable-cost cards need more evidence before they can affect elixir. */
+    fun costOf(cardName: String): Int? = cards[cardName]?.elixir
 
-    fun allCardNames(): Set<String> = costs.keys
+    fun allCardNames(): Set<String> = cards.keys
+
+    fun displayName(cardName: String): String {
+        val chineseName = cards[cardName]?.chineseName.orEmpty()
+        return if (chineseName.isBlank()) cardName else "$cardName · $chineseName"
+    }
 }

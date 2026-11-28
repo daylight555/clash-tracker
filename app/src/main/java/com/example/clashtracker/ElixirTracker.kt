@@ -54,10 +54,11 @@ class ElixirTracker {
     /** Call when CardDetector reports a new opponent card play. */
     fun onCardPlayed(cardName: String, detectionConfidence: Double) {
         val cost = CardDatabase.costOf(cardName)
-        if (cost != null) {
-            elixir = (elixir - cost).coerceAtLeast(0.0)
+        if (cost == null) {
+            confidence *= 0.8
+            return
         }
-        // Simple confidence decay/recovery based on detection quality.
+        elixir = (elixir - cost).coerceAtLeast(0.0)
         confidence = ((confidence * 0.8) + (detectionConfidence * 0.2)).coerceIn(0.0, 1.0)
     }
 

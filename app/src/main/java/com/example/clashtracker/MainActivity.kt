@@ -58,10 +58,6 @@ class MainActivity : AppCompatActivity() {
         val startButton = findViewById<Button>(R.id.startButton)
 
         startButton.setOnClickListener {
-            if (TemplateLibrary.samples(this).isEmpty()) {
-                statusText.text = "Add at least one opponent deployment sample first."
-                return@setOnClickListener
-            }
             if (!Settings.canDrawOverlays(this)) {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
@@ -102,7 +98,7 @@ class MainActivity : AppCompatActivity() {
         val cardNames = CardDatabase.allCardNames().sorted()
         val cards = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity,
-                android.R.layout.simple_spinner_item, cardNames).apply {
+                android.R.layout.simple_spinner_item, cardNames.map(CardDatabase::displayName)).apply {
                 setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             }
             contentDescription = "Card in the selected deployment"
@@ -139,7 +135,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             try {
-                TemplateLibrary.save(this, cards.selectedItem as String, sample)
+                TemplateLibrary.save(this, cardNames[cards.selectedItemPosition], sample)
                 stopService(Intent(this, OverlayService::class.java))
                 updateSampleCount()
                 dialog.dismiss()
@@ -156,7 +152,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateSampleCount() {
         val samples = TemplateLibrary.samples(this)
         val cards = samples.map { it.first }.distinct().size
-        statusText.text = if (samples.isEmpty()) "Add opponent deployment samples to get started."
+        statusText.text = if (samples.isEmpty()) "Ready to detect red deployment markers. Add samples to identify cards."
             else "${samples.size} samples across $cards cards. Ready to start capture."
     }
 

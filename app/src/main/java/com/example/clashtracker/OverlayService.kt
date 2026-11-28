@@ -34,7 +34,8 @@ class OverlayService : Service() {
 
         private const val ARENA_TOP = 0.14
         private const val ARENA_BOTTOM = 0.80
-        const val PROCESS_INTERVAL_MS = 240L
+        const val PROCESS_INTERVAL_MS = 160L
+        private const val DEPLOYMENT_HINT_MS = 2_000L
         const val UI_TICK_MS = 250L
     }
 
@@ -50,6 +51,7 @@ class OverlayService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var lastProcessedMs = 0L
+    private var lastMarkerMs: Long? = null
     private var overlayLocked = true
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -69,6 +71,11 @@ class OverlayService : Service() {
     private lateinit var cardDetector: CardDetector
     private var detectorReady = false
 
+    private data class ArenaObservation(
+        val hasRedMarker: Boolean,
+        val card: Pair<String, Double>?
+    )
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -79,7 +86,7 @@ class OverlayService : Service() {
         if (OpenCVLoader.initLocal()) {
             cardDetector = CardDetector(this)
             cardDetector.loadTemplates()
-            detectorReady = cardDetector.cardCount > 0
+            detectorReady = true
         }
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -139,10 +146,15 @@ class OverlayService : Service() {
                     return@setOnImageAvailableListener
                 }
 
-                val detection = detectInArena(image, width, height)
-                val play = confirmation.observe(detection, now)
-                if (play != null) uiHandler.post {
-                    if (captureActive) processPlay(play)
+                val observation = detectInArena(image, width, height)
+                val play = confirmation.observe(observation.card, now)
+                if (observation.hasRedMarker) {
+                    uiHandler.post {
+                        if (captureActive) {
+                            lastMarkerMs = now
+                            if (play != null) processPlay(play)
+                        }
+                    }
                 }
             }
         }, captureHandler)
@@ -162,7 +174,7 @@ class OverlayService : Service() {
         return bitmap
     }
 
-    private fun detectInArena(image: android.media.Image, width: Int, height: Int): Pair<String, Double>? {
+    private fun detectInArena(image: android.media.Image, width: Int, height: Int): ArenaObservation {
         val frame = imageToBitmap(image, width, height)
         val screen = Bitmap.createBitmap(frame, 0, 0, width, height)
         val scaled = TemplateLibrary.scaleFrame(screen)
@@ -170,7 +182,10 @@ class OverlayService : Service() {
         val bottom = (scaled.height * ARENA_BOTTOM).toInt()
         val arena = Bitmap.createBitmap(scaled, 0, top, scaled.width, bottom - top)
         try {
-            return cardDetector.detect(arena)
+            val pixels = IntArray(arena.width * arena.height)
+            arena.getPixels(pixels, 0, arena.width, 0, 0, arena.width, arena.height)
+            val markers = DeploymentMarker.find(pixels, arena.width, arena.height)
+            return ArenaObservation(markers.isNotEmpty(), cardDetector.detect(arena, markers))
         } finally {
             arena.recycle()
             if (scaled !== screen) scaled.recycle()
@@ -193,7 +208,7 @@ class OverlayService : Service() {
                 when {
                     !detectorReady -> {
                         elixirText.text = "Recognition unavailable"
-                        confidenceText.text = "Check deployment samples and restart the overlay."
+                        confidenceText.text = "Could not load the card detector."
                         lastPlayedText.text = ""
                         predictedText.text = ""
                     }
@@ -209,6 +224,16 @@ class OverlayService : Service() {
     }
 
     private fun updateOverlayText() {
+        val lastMarker = lastMarkerMs
+        val markerVisible = lastMarker != null &&
+            SystemClock.elapsedRealtime() - lastMarker < DEPLOYMENT_HINT_MS
+        if (cardDetector.cardCount == 0) {
+            elixirText.text = if (markerVisible) "Red deployment detected" else "Watching for red deployments"
+            confidenceText.text = "Add samples to identify cards and estimate elixir."
+            lastPlayedText.text = ""
+            predictedText.text = ""
+            return
+        }
         elixirText.text = "Elixir (est.): %.1f".format(elixirTracker.currentEstimate())
         confidenceText.text = "Confidence: %.0f%%".format(elixirTracker.confidence * 100)
         val last4 = cycleTracker.lastFour()
