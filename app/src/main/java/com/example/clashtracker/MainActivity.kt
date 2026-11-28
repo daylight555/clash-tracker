@@ -152,8 +152,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateSampleCount() {
         val samples = TemplateLibrary.samples(this)
         val cards = samples.map { it.first }.distinct().size
-        statusText.text = if (samples.isEmpty()) "Ready to detect red deployment markers. Add samples to identify cards."
-            else "${samples.size} samples across $cards cards. Ready to start capture."
+        statusText.text = if (samples.isEmpty()) "Ready to recognize opponent deployments."
+            else "${samples.size} samples across $cards cards. Automatic recognition ready."
     }
 
     private fun requestScreenCapture() {

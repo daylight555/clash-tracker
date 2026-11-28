@@ -25,7 +25,7 @@
         android:textColor="@color/accent_red"
         android:textSize="16sp"
         android:textStyle="bold"
-        android:text="Elixir (est.): 5.0" />
+        android:text="Waiting for battle" />
 
     <TextView
         android:id="@+id/confidenceText"
@@ -33,7 +33,7 @@
         android:layout_height="wrap_content"
         android:textColor="@color/text_secondary"
         android:textSize="10sp"
-        android:text="Confidence: --" />
+        android:text="" />
 
     <TextView
         android:id="@+id/lastPlayedText"
@@ -42,7 +42,17 @@
         android:textColor="@color/text_primary"
         android:textSize="11sp"
         android:layout_marginTop="6dp"
-        android:text="Last 4: --" />
+        android:text="" />
+
+    <TextView
+        android:id="@+id/fieldText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:maxWidth="240dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textColor="@color/text_secondary"
+        android:textSize="11sp" />
 
     <TextView
         android:id="@+id/predictedText"
@@ -50,7 +60,7 @@
         android:layout_height="wrap_content"
         android:textColor="#7CFC7C"
         android:textSize="11sp"
-        android:text="Likely next: --" />
+        android:text="" />
 
     <View
         android:id="@+id/dragHandle"

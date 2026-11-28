@@ -26,6 +26,11 @@ class CycleTracker {
         }
     }
 
+    fun reset() {
+        recentUnique.clear()
+        seenOrder.clear()
+    }
+
     fun lastFour(): List<String> = recentUnique.toList()
 
     /**

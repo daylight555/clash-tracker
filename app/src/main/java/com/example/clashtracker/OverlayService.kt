@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -35,7 +36,9 @@ class OverlayService : Service() {
         private const val ARENA_TOP = 0.14
         private const val ARENA_BOTTOM = 0.80
         const val PROCESS_INTERVAL_MS = 160L
-        private const val DEPLOYMENT_HINT_MS = 2_000L
+        private const val FIELD_INTERVAL_MS = 480L
+        private const val HUD_GRACE_MS = 2_800L
+        private const val TAG = "ClashTracker"
         const val UI_TICK_MS = 250L
     }
 
@@ -45,13 +48,15 @@ class OverlayService : Service() {
     private lateinit var confidenceText: TextView
     private lateinit var lastPlayedText: TextView
     private lateinit var predictedText: TextView
+    private lateinit var fieldText: TextView
     private lateinit var overlayParams: WindowManager.LayoutParams
 
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var lastProcessedMs = 0L
-    private var lastMarkerMs: Long? = null
+    private var lastBattleEvidenceMs: Long? = null
+    private var lastModelReadMs = 0L
     private var overlayLocked = true
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -65,15 +70,22 @@ class OverlayService : Service() {
         }
     }
 
-    private val confirmation = PlayConfirmation()
+    private val deployments = TrackedDeployments()
     private val elixirTracker = ElixirTracker()
     private val cycleTracker = CycleTracker()
-    private lateinit var cardDetector: CardDetector
-    private var detectorReady = false
+    private var cardDetector: CardDetector? = null
+    private var battlefieldReader: BattlefieldReader? = null
+    private var modelLoading = true
+    private var modelReady = false
+    private var inMatch = false
+    private var identifyingPlay = false
+    private var visibleCards = emptyList<String>()
 
     private data class ArenaObservation(
-        val hasRedMarker: Boolean,
-        val card: Pair<String, Double>?
+        val inMatch: Boolean,
+        val identifyingPlay: Boolean = false,
+        val plays: List<Pair<String, Double>> = emptyList(),
+        val field: List<String>? = null
     )
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -84,15 +96,28 @@ class OverlayService : Service() {
         captureHandler = Handler(captureThread.looper)
         CardDatabase.load(this)
         if (OpenCVLoader.initLocal()) {
-            cardDetector = CardDetector(this)
-            cardDetector.loadTemplates()
-            detectorReady = true
+            cardDetector = CardDetector(this).apply { loadTemplates() }
         }
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createOverlayView()
-        elixirTracker.startMatch()
         startUiTickLoop()
+        captureHandler.post {
+            battlefieldReader = try {
+                BattlefieldReader(this)
+            } catch (error: Exception) {
+                Log.e(TAG, "Could not initialize automatic card recognition", error)
+                null
+            } catch (error: LinkageError) {
+                Log.e(TAG, "Automatic recognition is unavailable on this device", error)
+                null
+            }
+            val ready = battlefieldReader != null
+            uiHandler.post {
+                modelReady = ready
+                modelLoading = false
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -103,14 +128,14 @@ class OverlayService : Service() {
         val resultData: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
 
         if (captureActive) return START_NOT_STICKY
-        if (resultCode == Activity.RESULT_OK && resultData != null && detectorReady) {
+        if (resultCode == Activity.RESULT_OK && resultData != null) {
             val projectionManager =
                 getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
             mediaProjection?.registerCallback(projectionCallback, uiHandler)
             captureActive = mediaProjection != null
             if (captureActive) startCapture() else stopSelf()
-        } else if (detectorReady) {
+        } else {
             stopSelf()
         }
 
@@ -142,19 +167,15 @@ class OverlayService : Service() {
                 }
                 lastProcessedMs = now
                 if (!ForegroundAppChecker.isClashRoyaleForeground(this)) {
-                    confirmation.reset()
+                    lastBattleEvidenceMs = null
+                    deployments.reset()
+                    uiHandler.post { if (captureActive) applyObservation(ArenaObservation(false)) }
                     return@setOnImageAvailableListener
                 }
 
-                val observation = detectInArena(image, width, height)
-                val play = confirmation.observe(observation.card, now)
-                if (observation.hasRedMarker) {
-                    uiHandler.post {
-                        if (captureActive) {
-                            lastMarkerMs = now
-                            if (play != null) processPlay(play)
-                        }
-                    }
+                val observation = detectInArena(image, width, height, now)
+                uiHandler.post {
+                    if (captureActive) applyObservation(observation)
                 }
             }
         }, captureHandler)
@@ -174,7 +195,12 @@ class OverlayService : Service() {
         return bitmap
     }
 
-    private fun detectInArena(image: android.media.Image, width: Int, height: Int): ArenaObservation {
+    private fun detectInArena(
+        image: android.media.Image,
+        width: Int,
+        height: Int,
+        now: Long
+    ): ArenaObservation {
         val frame = imageToBitmap(image, width, height)
         val screen = Bitmap.createBitmap(frame, 0, 0, width, height)
         val scaled = TemplateLibrary.scaleFrame(screen)
@@ -185,7 +211,27 @@ class OverlayService : Service() {
             val pixels = IntArray(arena.width * arena.height)
             arena.getPixels(pixels, 0, arena.width, 0, 0, arena.width, arena.height)
             val markers = DeploymentMarker.find(pixels, arena.width, arena.height)
-            return ArenaObservation(markers.isNotEmpty(), cardDetector.detect(arena, markers))
+            if (markers.isNotEmpty() || hasElixirBar(scaled)) lastBattleEvidenceMs = now
+            val lastEvidence = lastBattleEvidenceMs
+            if (lastEvidence == null || now - lastEvidence > HUD_GRACE_MS) {
+                deployments.reset()
+                return ArenaObservation(false)
+            }
+
+            val events = deployments.observe(markers, now)
+            val reading = if (events.isNotEmpty() || now - lastModelReadMs >= FIELD_INTERVAL_MS) {
+                lastModelReadMs = now
+                readBattlefield(screen)
+            } else null
+
+            val scale = ArenaUnitModel.WIDTH.toDouble() / scaled.width
+            val plays = events.mapNotNull { event ->
+                val point = event.point
+                val predicted = reading?.around(point.x * scale, (point.y + top) * scale)
+                val local = predicted ?: cardDetector?.detect(arena, listOf(point))
+                event.confirm(local)
+            }
+            return ArenaObservation(true, events.any { !it.recorded }, plays, reading?.onField())
         } finally {
             arena.recycle()
             if (scaled !== screen) scaled.recycle()
@@ -194,29 +240,66 @@ class OverlayService : Service() {
         }
     }
 
-    private fun processPlay(play: Pair<String, Double>) {
-        val (cardName, confidence) = play
-        elixirTracker.tick()
-        elixirTracker.onCardPlayed(cardName, confidence)
-        cycleTracker.onCardPlayed(cardName)
+    private fun hasElixirBar(screen: Bitmap): Boolean {
+        val row = IntArray(screen.width)
+        for (y in (screen.height * 0.91).toInt() until screen.height step 4) {
+            screen.getPixels(row, 0, screen.width, 0, y, screen.width, 1)
+            var run = 0
+            for (pixel in row) {
+                val red = pixel shr 16 and 255
+                val green = pixel shr 8 and 255
+                val blue = pixel and 255
+                run = if (red >= 125 && blue >= 100 && red - green > 40 && blue - green > 35) {
+                    run + 1
+                } else 0
+                if (run >= screen.width / 7) return true
+            }
+        }
+        return false
+    }
+
+    private fun readBattlefield(screen: Bitmap): ArenaUnitModel.Reading? {
+        val reader = battlefieldReader ?: return null
+        return try {
+            reader.read(screen)
+        } catch (error: Exception) {
+            Log.e(TAG, "Automatic recognition failed while reading a frame", error)
+            reader.close()
+            battlefieldReader = null
+            uiHandler.post { modelReady = false }
+            null
+        }
+    }
+
+    private fun applyObservation(observation: ArenaObservation) {
+        if (!observation.inMatch) {
+            inMatch = false
+            identifyingPlay = false
+            visibleCards = emptyList()
+            return
+        }
+        if (!inMatch) {
+            inMatch = true
+            cycleTracker.reset()
+            elixirTracker.startMatch()
+        }
+        identifyingPlay = observation.identifyingPlay
+        observation.field?.let { visibleCards = it }
+        for ((card, confidence) in observation.plays) {
+            elixirTracker.tick()
+            elixirTracker.onCardPlayed(card, confidence)
+            cycleTracker.onCardPlayed(card)
+        }
     }
 
     private fun startUiTickLoop() {
         uiHandler.post(object : Runnable {
             override fun run() {
-                val inGame = ForegroundAppChecker.isClashRoyaleForeground(this@OverlayService)
-                when {
-                    !detectorReady -> {
-                        elixirText.text = "Recognition unavailable"
-                        confidenceText.text = "Could not load the card detector."
-                        lastPlayedText.text = ""
-                        predictedText.text = ""
-                    }
-                    captureActive && inGame -> {
-                        elixirTracker.tick()
-                        updateOverlayText()
-                    }
-                    else -> showPausedText()
+                if (captureActive && ForegroundAppChecker.isClashRoyaleForeground(this@OverlayService)) {
+                    if (inMatch) elixirTracker.tick()
+                    updateOverlayText()
+                } else {
+                    showPausedText()
                 }
                 uiHandler.postDelayed(this, UI_TICK_MS)
             }
@@ -224,28 +307,32 @@ class OverlayService : Service() {
     }
 
     private fun updateOverlayText() {
-        val lastMarker = lastMarkerMs
-        val markerVisible = lastMarker != null &&
-            SystemClock.elapsedRealtime() - lastMarker < DEPLOYMENT_HINT_MS
-        if (cardDetector.cardCount == 0) {
-            elixirText.text = if (markerVisible) "Red deployment detected" else "Watching for red deployments"
-            confidenceText.text = "Add samples to identify cards and estimate elixir."
-            lastPlayedText.text = ""
-            predictedText.text = ""
-            return
+        val plays = if (inMatch) cycleTracker.lastFour() else emptyList()
+        val last = plays.firstOrNull()
+        elixirText.text = if (last != null) {
+            "Elixir (est.): %.1f".format(elixirTracker.currentEstimate())
+        } else if (inMatch) {
+            "Watching opponent"
+        } else {
+            "Waiting for battle"
         }
-        elixirText.text = "Elixir (est.): %.1f".format(elixirTracker.currentEstimate())
-        confidenceText.text = "Confidence: %.0f%%".format(elixirTracker.confidence * 100)
-        val last4 = cycleTracker.lastFour()
-        lastPlayedText.text = "Last 4: ${if (last4.isEmpty()) "--" else last4.joinToString(", ")}"
-        val next = cycleTracker.likelyNext()
-        predictedText.text = "Likely available: ${if (next.isEmpty()) "--" else next.joinToString(", ")}"
+        confidenceText.text = when {
+            modelLoading -> "Loading card recognition"
+            !modelReady && (cardDetector?.cardCount ?: 0) == 0 -> "Automatic card recognition unavailable"
+            identifyingPlay -> "Identifying deployment..."
+            else -> ""
+        }
+        lastPlayedText.text = last?.let { "Last play: ${CardDatabase.displayName(it)}" }.orEmpty()
+        fieldText.text = if (visibleCards.isEmpty()) "" else "Enemy field: ${visibleCards.joinToString(", ")}"
+        val next = if (inMatch) cycleTracker.likelyNext() else emptyList()
+        predictedText.text = if (next.isEmpty()) "" else "Likely in hand: ${next.joinToString(", ")}"
     }
 
     private fun showPausedText() {
-        elixirText.text = "Paused — waiting for Clash Royale"
-        confidenceText.text = ""
+        elixirText.text = "Paused"
+        confidenceText.text = "Switch to Clash Royale"
         lastPlayedText.text = ""
+        fieldText.text = ""
         predictedText.text = ""
     }
 
@@ -257,6 +344,7 @@ class OverlayService : Service() {
         confidenceText = overlayView.findViewById(R.id.confidenceText)
         lastPlayedText = overlayView.findViewById(R.id.lastPlayedText)
         predictedText = overlayView.findViewById(R.id.predictedText)
+        fieldText = overlayView.findViewById(R.id.fieldText)
 
         val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -350,7 +438,8 @@ class OverlayService : Service() {
         val reader = imageReader
         captureHandler.post {
             reader?.close()
-            if (::cardDetector.isInitialized) cardDetector.close()
+            cardDetector?.close()
+            battlefieldReader?.close()
         }
         captureThread.quitSafely()
         mediaProjection?.unregisterCallback(projectionCallback)

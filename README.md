@@ -5,8 +5,8 @@ cycle while Clash Royale runs in the foreground.
 
 ## Before you build: things this can't do
 
-- **Elixir count is an estimate, not exact.** The game never displays the
-  opponent's elixir anywhere on screen. This app starts at 5, adds regen
+- **Elixir count is an estimate.** During ordinary live battles the game
+  hides the opponent's elixir. This app starts at 5, adds regen
   over time, and subtracts detected card costs — it will drift if a play is
   missed or misread. The on-screen "Confidence" value reflects that.
 - **Cycle prediction improves as the match goes on.** Until ~5 unique
@@ -27,12 +27,15 @@ dataset has them. Tower Troops are excluded from the sample picker, and
 variable-cost cards such as Mirror and Spirit Empress are recorded without a
 fixed elixir deduction. The JSON records both catalog sources.
 
-The overlay can flag red deployment clocks as soon as it starts. When a red
-clock appears, it looks for known samples around that clock. Images in a deck
-catalog show the card artwork. The screenshot samples show the deployed units
-and effects the detector needs.
+The bundled Build-A-Bot battlefield model detects enemy units locally. When
+a red deployment clock appears, the app watches its location across frames
+and only deducts elixir after a card has been confirmed there. Enemy field
+readings are shown separately from confirmed plays. Units shared by multiple
+cards, effects the model misses, and spells without recognizable units may
+go uncounted. The model source and MIT license are in the vision asset notice.
+Custom deployment samples can provide additional recognition for your arena.
 
-## Add deployment samples on Android
+## Add optional deployment samples on Android
 
 1. In a friendly match or its replay, take a full portrait screenshot right
    after the opponent deploys a card. Use the same screen layout you plan to
@@ -45,7 +48,7 @@ and effects the detector needs.
    importing samples.
 
 Samples are stored on the device. You can add or replace them without
-rebuilding. Only cards with samples can be recognized. A card picture from
+rebuilding. The bundled model works without imported samples. A card picture from
 the deck screen is a different image from a unit on the battlefield. Sample
 quality, cosmetics, replay layout and match effects can all affect recognition.
 Try several distinct examples before relying on the estimate, and expect

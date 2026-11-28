@@ -1,0 +1,445 @@
+{
+  "source": "ClashRoyaleBuildABot-1101189a21c1d420f01750f1aa1ce79f21eb70dc",
+  "units": [
+    {
+      "unit": "ARCHER",
+      "card": "Archers"
+    },
+    {
+      "unit": "ARCHER_QUEEN",
+      "card": "Archer Queen"
+    },
+    {
+      "unit": "BALLOON",
+      "card": "Balloon"
+    },
+    {
+      "unit": "BANDIT",
+      "card": "Bandit"
+    },
+    {
+      "unit": "BARBARIAN",
+      "card": null
+    },
+    {
+      "unit": "BARBARIAN_HUT",
+      "card": "Barbarian Hut"
+    },
+    {
+      "unit": "BAT",
+      "card": null
+    },
+    {
+      "unit": "BATTLE_HEALER",
+      "card": "Battle Healer"
+    },
+    {
+      "unit": "BATTLE_RAM",
+      "card": "Battle Ram"
+    },
+    {
+      "unit": "BOMB_TOWER",
+      "card": "Bomb Tower"
+    },
+    {
+      "unit": "BOMBER",
+      "card": "Bomber"
+    },
+    {
+      "unit": "BOWLER",
+      "card": "Bowler"
+    },
+    {
+      "unit": "BRAWLER",
+      "card": null
+    },
+    {
+      "unit": "CANNON",
+      "card": "Cannon"
+    },
+    {
+      "unit": "CANNON_CART",
+      "card": "Cannon Cart"
+    },
+    {
+      "unit": "DARK_PRINCE",
+      "card": "Dark Prince"
+    },
+    {
+      "unit": "DART_GOBLIN",
+      "card": "Dart Goblin"
+    },
+    {
+      "unit": "ELECTRO_DRAGON",
+      "card": "Electro Dragon"
+    },
+    {
+      "unit": "ELECTRO_GIANT",
+      "card": "Electro Giant"
+    },
+    {
+      "unit": "ELECTRO_SPIRIT",
+      "card": "Electro Spirit"
+    },
+    {
+      "unit": "ELECTRO_WIZARD",
+      "card": "Electro Wizard"
+    },
+    {
+      "unit": "ELITE_BARBARIAN",
+      "card": "Elite Barbarians"
+    },
+    {
+      "unit": "ELIXIR_COLLECTOR",
+      "card": "Elixir Collector"
+    },
+    {
+      "unit": "ELIXIR_GOLEM_LARGE",
+      "card": "Elixir Golem"
+    },
+    {
+      "unit": "ELIXIR_GOLEM_MEDIUM",
+      "card": null
+    },
+    {
+      "unit": "ELIXIR_GOLEM_SMALL",
+      "card": null
+    },
+    {
+      "unit": "EXECUTIONER",
+      "card": "Executioner"
+    },
+    {
+      "unit": "FIRE_SPIRIT",
+      "card": "Fire Spirit"
+    },
+    {
+      "unit": "FIRECRACKER",
+      "card": "Firecracker"
+    },
+    {
+      "unit": "FISHERMAN",
+      "card": "Fisherman"
+    },
+    {
+      "unit": "FLYING_MACHINE",
+      "card": "Flying Machine"
+    },
+    {
+      "unit": "FURNACE",
+      "card": "Furnace"
+    },
+    {
+      "unit": "GIANT",
+      "card": "Giant"
+    },
+    {
+      "unit": "GIANT_SKELETON",
+      "card": "Giant Skeleton"
+    },
+    {
+      "unit": "GIANT_SNOWBALL",
+      "card": null
+    },
+    {
+      "unit": "GOBLIN",
+      "card": null
+    },
+    {
+      "unit": "GOBLIN_CAGE",
+      "card": "Goblin Cage"
+    },
+    {
+      "unit": "GOBLIN_DRILL",
+      "card": "Goblin Drill"
+    },
+    {
+      "unit": "GOBLIN_HUT",
+      "card": "Goblin Hut"
+    },
+    {
+      "unit": "GOLDEN_KNIGHT",
+      "card": "Golden Knight"
+    },
+    {
+      "unit": "GOLEM",
+      "card": "Golem"
+    },
+    {
+      "unit": "GOLEMITE",
+      "card": null
+    },
+    {
+      "unit": "GUARD",
+      "card": "Guards"
+    },
+    {
+      "unit": "HEAL_SPIRIT",
+      "card": "Heal Spirit"
+    },
+    {
+      "unit": "HOG",
+      "card": null
+    },
+    {
+      "unit": "HOG_RIDER",
+      "card": "Hog Rider"
+    },
+    {
+      "unit": "BABY_DRAGON",
+      "card": "Baby Dragon"
+    },
+    {
+      "unit": "HUNTER",
+      "card": "Hunter"
+    },
+    {
+      "unit": "ICE_GOLEM",
+      "card": "Ice Golem"
+    },
+    {
+      "unit": "ICE_SPIRIT",
+      "card": "Ice Spirit"
+    },
+    {
+      "unit": "ICE_WIZARD",
+      "card": "Ice Wizard"
+    },
+    {
+      "unit": "INFERNO_DRAGON",
+      "card": "Inferno Dragon"
+    },
+    {
+      "unit": "INFERNO_TOWER",
+      "card": "Inferno Tower"
+    },
+    {
+      "unit": "KNIGHT",
+      "card": "Knight"
+    },
+    {
+      "unit": "LAVA_HOUND",
+      "card": "Lava Hound"
+    },
+    {
+      "unit": "LAVA_PUP",
+      "card": null
+    },
+    {
+      "unit": "LITTLE_PRINCE",
+      "card": "Little Prince"
+    },
+    {
+      "unit": "LUMBERJACK",
+      "card": "Lumberjack"
+    },
+    {
+      "unit": "MAGIC_ARCHER",
+      "card": "Magic Archer"
+    },
+    {
+      "unit": "MEGA_KNIGHT",
+      "card": "Mega Knight"
+    },
+    {
+      "unit": "MEGA_MINION",
+      "card": "Mega Minion"
+    },
+    {
+      "unit": "MIGHTY_MINER",
+      "card": "Mighty Miner"
+    },
+    {
+      "unit": "MINER",
+      "card": "Miner"
+    },
+    {
+      "unit": "MINION",
+      "card": null
+    },
+    {
+      "unit": "MINIPEKKA",
+      "card": "Mini P.E.K.K.A"
+    },
+    {
+      "unit": "MONK",
+      "card": "Monk"
+    },
+    {
+      "unit": "MORTAR",
+      "card": "Mortar"
+    },
+    {
+      "unit": "MOTHER_WITCH",
+      "card": "Mother Witch"
+    },
+    {
+      "unit": "MUSKETEER",
+      "card": null
+    },
+    {
+      "unit": "NIGHT_WITCH",
+      "card": "Night Witch"
+    },
+    {
+      "unit": "PEKKA",
+      "card": "P.E.K.K.A"
+    },
+    {
+      "unit": "PHOENIX_EGG",
+      "card": null
+    },
+    {
+      "unit": "PHOENIX_LARGE",
+      "card": "Phoenix"
+    },
+    {
+      "unit": "PHOENIX_SMALL",
+      "card": null
+    },
+    {
+      "unit": "PRINCE",
+      "card": "Prince"
+    },
+    {
+      "unit": "PRINCESS",
+      "card": "Princess"
+    },
+    {
+      "unit": "RAM_RIDER",
+      "card": "Ram Rider"
+    },
+    {
+      "unit": "RASCAL_BOY",
+      "card": "Rascals"
+    },
+    {
+      "unit": "RASCAL_GIRL",
+      "card": null
+    },
+    {
+      "unit": "ROYAL_GHOST",
+      "card": "Royal Ghost"
+    },
+    {
+      "unit": "ROYAL_GIANT",
+      "card": "Royal Giant"
+    },
+    {
+      "unit": "ROYAL_GUARDIAN",
+      "card": null
+    },
+    {
+      "unit": "ROYAL_HOG",
+      "card": "Royal Hogs"
+    },
+    {
+      "unit": "ROYAL_RECRUIT",
+      "card": null
+    },
+    {
+      "unit": "SKELETON",
+      "card": null
+    },
+    {
+      "unit": "SKELETON_DRAGON",
+      "card": "Skeleton Dragons"
+    },
+    {
+      "unit": "SKELETON_KING",
+      "card": "Skeleton King"
+    },
+    {
+      "unit": "SPARKY",
+      "card": "Sparky"
+    },
+    {
+      "unit": "SPEAR_GOBLIN",
+      "card": null
+    },
+    {
+      "unit": "TESLA",
+      "card": "Tesla"
+    },
+    {
+      "unit": "TOMBSTONE",
+      "card": "Tombstone"
+    },
+    {
+      "unit": "VALKYRIE",
+      "card": "Valkyrie"
+    },
+    {
+      "unit": "WALL_BREAKER",
+      "card": "Wall Breakers"
+    },
+    {
+      "unit": "WITCH",
+      "card": "Witch"
+    },
+    {
+      "unit": "WIZARD",
+      "card": "Wizard"
+    },
+    {
+      "unit": "X_BOW",
+      "card": "X-Bow"
+    },
+    {
+      "unit": "ZAPPY",
+      "card": "Zappies"
+    },
+    {
+      "unit": "BERSERKER",
+      "card": "Berserker"
+    },
+    {
+      "unit": "BOSS_BANDIT",
+      "card": "Boss Bandit"
+    },
+    {
+      "unit": "GOBLIN_DEMOLISHER",
+      "card": "Goblin Demolisher"
+    },
+    {
+      "unit": "GOBLIN_GIANT",
+      "card": "Goblin Giant"
+    },
+    {
+      "unit": "GOBLIN_MACHINE",
+      "card": "Goblin Machine"
+    },
+    {
+      "unit": "GOBLINSTEIN",
+      "card": "Goblinstein"
+    },
+    {
+      "unit": "GOBLINSTEIN_DOCTOR",
+      "card": null
+    },
+    {
+      "unit": "RUNE_GIANT",
+      "card": "Rune Giant"
+    },
+    {
+      "unit": "SKELETON_BARREL",
+      "card": "Skeleton Barrel"
+    },
+    {
+      "unit": "SPIRIT_EMPRESS",
+      "card": "Spirit Empress"
+    },
+    {
+      "unit": "SPIRIT_EMPRESS_MOUNTED",
+      "card": null
+    },
+    {
+      "unit": "SUSPICIOUS_BUSH",
+      "card": "Suspicious Bush"
+    },
+    {
+      "unit": "BOMB",
+      "card": null
+    }
+  ]
+}
