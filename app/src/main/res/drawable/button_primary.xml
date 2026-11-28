@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/surface_dark"/>
-    <corners android:radius="10dp"/>
-    <stroke android:width="2dp" android:color="@color/accent_red"/>
-</shape>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#29101826">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/home_action" />
+            <corners android:radius="16dp" />
+        </shape>
+    </item>
+</ripple>

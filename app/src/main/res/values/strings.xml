@@ -2,4 +2,8 @@
     <string name="app_name">Clash Tracker</string>
     <string name="notification_channel_name">Clash Tracker Overlay</string>
     <string name="notification_text">Tracking active — tap to stop</string>
+    <string name="home_subtitle">Opponent elixir and card cycle</string>
+    <string name="home_status_initial">Overlay idle</string>
+    <string name="home_start_overlay">Start overlay</string>
+    <string name="home_add_sample">Add deployment sample</string>
 </resources>
