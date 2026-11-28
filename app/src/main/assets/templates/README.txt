@@ -1,1 +1,1 @@
-Drop your own cropped card icon PNGs here, named e.g. Knight.png, Fireball.png, etc. See README for how to capture them.
+Add deployment samples on Android using the Add deployment sample button. Templates are stored locally. See the project README.

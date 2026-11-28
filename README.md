@@ -19,23 +19,24 @@ cycle while Clash Royale runs in the foreground.
 - **iOS is not possible.** Apple doesn't allow apps to capture another
   app's screen or draw persistent overlays over other foreground apps.
 
-## What you need to add yourself
+## Add deployment samples on Android
 
-1. **Card icon templates** — I can't bundle Supercell's card art (it's
-   their IP). Take your own screenshots in a practice match, crop out each
-   card icon consistently, and save them as
-   `app/src/main/assets/templates/<CardName>.png` (e.g. `Knight.png`,
-   `Fireball.png`). Card names must match the `name` field in
-   `elixir_costs.json` exactly.
-2. **Capture region calibration** — `OverlayService.CAPTURE_REGION` is a
-   placeholder guess at where the opponent's "just played" card slot sits
-   on screen. Log a few captured frames as bitmaps on your device, find the
-   actual pixel rect, and update that constant.
-3. **OpenCV Android setup** — this project assumes OpenCV is available via
-   Maven Central (`org.opencv:opencv`) as declared in `app/build.gradle`.
-   Check Android Studio's dependency resolution when you first sync; if
-   that artifact ID has changed, search "OpenCV Android Maven Central" for
-   the current one.
+1. In a friendly match or its replay, take a full portrait screenshot right
+   after the opponent deploys a card. Use the same screen layout you plan to
+   capture. Prefer a clear enemy deployment with a visible red marker.
+2. In Clash Tracker, tap **Add deployment sample** and pick that screenshot.
+3. Choose the card name. Drag a tight rectangle around the deployed unit and
+   its marker, then tap **Save sample**. The app keeps up to four samples per
+   card and replaces the oldest one when you add a fifth.
+4. Repeat for the cards you want to track. Start the overlay again after
+   importing samples.
+
+Samples are stored on the device. You can add or replace them without
+rebuilding. Only cards with samples can be recognized. A card picture from
+the deck screen is a different image from a unit on the battlefield. Sample
+quality, cosmetics, replay layout and match effects can all affect recognition.
+Try several distinct examples before relying on the estimate, and expect
+unsupported or visually ambiguous plays to be missed.
 
 ## Building with no computer at all (GitHub Actions)
 
@@ -78,10 +79,6 @@ doing once is getting this code onto GitHub in the first place.
    that app once) — this only works on **Android**; iOS can't install
    `.apk` files at all, since that's not its app format.
 
-Every time you update the card templates or tweak `CAPTURE_REGION`, just
-edit the file on GitHub's mobile web editor (tap a file → pencil icon) or
-push again from Termux, and a fresh APK builds automatically.
-
 ## Build steps (with a computer)
 
 1. Install **Android Studio** (this is the more common way to compile an
@@ -90,15 +87,14 @@ push again from Termux, and a fresh APK builds automatically.
    **File → Open**, select the `ClashTracker` directory.
 3. Let Gradle sync (it will download OpenCV, AndroidX, etc. from Google's
    and Maven Central's repos — this needs your own internet access).
-4. Add your card templates and calibrate `CAPTURE_REGION` (see above).
-5. Connect your Android phone via USB with Developer Options + USB
+4. Connect your Android phone via USB with Developer Options + USB
    debugging enabled, or use an emulator for initial testing (screen
    capture/overlay behavior won't be meaningful on an emulator since
    there's no real game to capture).
-6. **Run ▶** to install and launch on your device, or
+5. **Run ▶** to install and launch on your device, or
    **Build → Build App Bundle(s) / APK(s) → Build APK(s)** to get an
    installable `.apk` file under `app/build/outputs/apk/`.
-7. On first launch: tap **"Grant permissions and start overlay"**, allow
+6. On first launch: tap **"Grant permissions and start overlay"**, allow
    the "draw over other apps" permission, then approve the screen-capture
    prompt. Switch to Clash Royale — the overlay should appear top-left.
 
@@ -108,13 +104,14 @@ push again from Termux, and a fresh APK builds automatically.
 app/src/main/java/com/example/clashtracker/
   MainActivity.kt      – permission requests, launches the service
   OverlayService.kt    – foreground service: capture loop + overlay window
-  CardDetector.kt       – OpenCV template matching against your card icons
+  CardDetector.kt       – OpenCV template matching against deployment samples
+  TemplateLibrary.kt    – local deployment sample storage
+  PlayConfirmation.kt   – confirmation and duplicate suppression across frames
   ElixirTracker.kt      – regen timing + cost subtraction
   CycleTracker.kt       – last-4-played tracking and "likely next" guess
   CardDatabase.kt       – loads elixir_costs.json
 app/src/main/assets/
   elixir_costs.json     – card name → elixir cost lookup
-  templates/             – (you add) cropped card icon PNGs
 ```
 
 ## Reasonable next tweaks
@@ -124,5 +121,3 @@ app/src/main/assets/
   overtime.
 - Add manual correction buttons (+1/-1 elixir) in the overlay for when you
   visually catch a missed detection.
-- Persist `CAPTURE_REGION` per-resolution in SharedPreferences instead of a
-  hardcoded constant, if you test on multiple devices.

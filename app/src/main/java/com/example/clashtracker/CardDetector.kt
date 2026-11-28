@@ -2,89 +2,79 @@ package com.example.clashtracker
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.Mat
 import org.opencv.imgproc.Imgproc
 
-/**
- * Template-matches a captured region against reference card icons to figure
- * out which card the opponent just played.
- *
- * SETUP REQUIRED (not included — Supercell's card art isn't something I can
- * bundle for you): drop your own cropped card-icon screenshots into
- * app/src/main/assets/templates/<CardName>.png, one per card, cropped
- * consistently (same size/zoom) from the opponent's "just played" slot.
- *
- * This class only handles the matching logic — you still need to:
- *  1. Calibrate CAPTURE_REGION per your device's resolution/aspect ratio.
- *  2. Supply the template PNGs.
- *  3. Tune MATCH_THRESHOLD against false positives/negatives.
- */
-class CardDetector(private val context: Context) {
+/** Compares on-device deployment samples with visible content in the arena. */
+class CardDetector(private val context: Context) : AutoCloseable {
 
     companion object {
-        const val MATCH_THRESHOLD = 0.75
-        private val IMAGE_EXTENSIONS = listOf(".png", ".jpg", ".jpeg")
+        private const val MATCH_THRESHOLD = 0.86
+        private const val MIN_SCORE_GAP = 0.04
     }
 
-    private val templates: MutableMap<String, Mat> = mutableMapOf()
+    private val templates = mutableMapOf<String, MutableList<Mat>>()
+    val cardCount: Int get() = templates.size
 
     fun loadTemplates() {
-        val templateDir = "templates"
-        val files = context.assets.list(templateDir) ?: return
-        for (fileName in files) {
-            // Skip non-image files (e.g. the templates/README.txt placeholder)
-            if (IMAGE_EXTENSIONS.none { fileName.endsWith(it, ignoreCase = true) }) {
-                continue
-            }
-
-            val cardName = fileName.substringBeforeLast(".")
-            context.assets.open("$templateDir/$fileName").use { stream ->
-                val bmp = android.graphics.BitmapFactory.decodeStream(stream)
-                if (bmp == null) return@use // defensively skip unreadable images
-
-                val mat = Mat()
-                Utils.bitmapToMat(bmp, mat)
-                Imgproc.cvtColor(mat, mat, Imgproc.COLOR_RGBA2RGB)
-                templates[cardName] = mat
+        close()
+        for ((name, file) in TemplateLibrary.samples(context)) {
+            val bitmap = BitmapFactory.decodeFile(file.path) ?: continue
+            val template = Mat()
+            try {
+                Utils.bitmapToMat(bitmap, template)
+                Imgproc.cvtColor(template, template, Imgproc.COLOR_RGBA2RGB)
+                templates.getOrPut(name) { mutableListOf() }.add(template)
+            } catch (error: RuntimeException) {
+                template.release()
+                throw error
+            } finally {
+                bitmap.recycle()
             }
         }
     }
 
-    /**
-     * Runs template matching for the given cropped region bitmap (the
-     * "just played" card slot from your capture pipeline).
-     * Returns the best-matching card name and a 0..1 confidence, or
-     * null if nothing clears MATCH_THRESHOLD.
-     */
     fun detect(region: Bitmap): Pair<String, Double>? {
-        val sceneMat = Mat()
-        Utils.bitmapToMat(region, sceneMat)
-        Imgproc.cvtColor(sceneMat, sceneMat, Imgproc.COLOR_RGBA2RGB)
+        if (templates.isEmpty()) return null
+        val scene = Mat()
+        val result = Mat()
+        try {
+            Utils.bitmapToMat(region, scene)
+            Imgproc.cvtColor(scene, scene, Imgproc.COLOR_RGBA2RGB)
 
-        var bestName: String? = null
-        var bestScore = 0.0
-
-        for ((name, template) in templates) {
-            if (template.rows() > sceneMat.rows() || template.cols() > sceneMat.cols()) continue
-
-            val result = Mat()
-            Imgproc.matchTemplate(sceneMat, template, result, Imgproc.TM_CCOEFF_NORMED)
-            val mmr = Core.minMaxLoc(result)
-            if (mmr.maxVal > bestScore) {
-                bestScore = mmr.maxVal
-                bestName = name
+            var bestName: String? = null
+            var bestScore = 0.0
+            var runnerUp = 0.0
+            for ((name, samples) in templates) {
+                var cardScore = 0.0
+                for (sample in samples) {
+                    if (sample.rows() > scene.rows() || sample.cols() > scene.cols()) continue
+                    Imgproc.matchTemplate(scene, sample, result, Imgproc.TM_SQDIFF_NORMED)
+                    val similarity = 1.0 - Core.minMaxLoc(result).minVal
+                    if (similarity.isFinite()) cardScore = maxOf(cardScore, similarity)
+                }
+                if (cardScore > bestScore) {
+                    runnerUp = bestScore
+                    bestScore = cardScore
+                    bestName = name
+                } else {
+                    runnerUp = maxOf(runnerUp, cardScore)
+                }
             }
+            return if (bestName != null && bestScore >= MATCH_THRESHOLD &&
+                bestScore - runnerUp >= MIN_SCORE_GAP
+            ) bestName to bestScore else null
+        } finally {
             result.release()
+            scene.release()
         }
+    }
 
-        sceneMat.release()
-
-        return if (bestName != null && bestScore >= MATCH_THRESHOLD) {
-            bestName to bestScore
-        } else {
-            null
-        }
+    override fun close() {
+        templates.values.forEach { samples -> samples.forEach { it.release() } }
+        templates.clear()
     }
 }

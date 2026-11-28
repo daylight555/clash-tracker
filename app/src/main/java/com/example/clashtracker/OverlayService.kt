@@ -5,15 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -31,9 +32,9 @@ class OverlayService : Service() {
         const val NOTIFICATION_CHANNEL_ID = "clash_tracker_channel"
         const val NOTIFICATION_ID = 1001
 
-        val CAPTURE_REGION = Rect(400, 600, 700, 900)
-
-        const val PROCESS_INTERVAL_MS = 350L
+        private const val ARENA_TOP = 0.14
+        private const val ARENA_BOTTOM = 0.80
+        const val PROCESS_INTERVAL_MS = 240L
         const val UI_TICK_MS = 250L
     }
 
@@ -52,21 +53,34 @@ class OverlayService : Service() {
     private var overlayLocked = true
 
     private val uiHandler = Handler(Looper.getMainLooper())
+    private val captureThread = HandlerThread("ClashTrackerCapture")
+    private lateinit var captureHandler: Handler
+    private var captureActive = false
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            captureActive = false
+            stopSelf()
+        }
+    }
 
+    private val confirmation = PlayConfirmation()
     private val elixirTracker = ElixirTracker()
     private val cycleTracker = CycleTracker()
     private lateinit var cardDetector: CardDetector
+    private var detectorReady = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
-        if (!OpenCVLoader.initLocal()) {
-            // OpenCV failed to load — detection will no-op.
-        }
+        captureThread.start()
+        captureHandler = Handler(captureThread.looper)
         CardDatabase.load(this)
-        cardDetector = CardDetector(this)
-        cardDetector.loadTemplates()
+        if (OpenCVLoader.initLocal()) {
+            cardDetector = CardDetector(this)
+            cardDetector.loadTemplates()
+            detectorReady = cardDetector.cardCount > 0
+        }
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         createOverlayView()
@@ -81,14 +95,19 @@ class OverlayService : Service() {
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val resultData: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
 
-        if (resultCode == Activity.RESULT_OK && resultData != null) {
+        if (captureActive) return START_NOT_STICKY
+        if (resultCode == Activity.RESULT_OK && resultData != null && detectorReady) {
             val projectionManager =
                 getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjection = projectionManager.getMediaProjection(resultCode, resultData)
-            startCapture()
+            mediaProjection?.registerCallback(projectionCallback, uiHandler)
+            captureActive = mediaProjection != null
+            if (captureActive) startCapture() else stopSelf()
+        } else if (detectorReady) {
+            stopSelf()
         }
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startCapture() {
@@ -108,29 +127,25 @@ class OverlayService : Service() {
         )
 
         imageReader?.setOnImageAvailableListener({ reader ->
-            // Gate everything on Clash Royale actually being the foreground
-            // app — if it isn't, drop the frame without running detection.
-            if (!ForegroundAppChecker.isClashRoyaleForeground(this)) {
-                reader.acquireLatestImage()?.close()
-                return@setOnImageAvailableListener
-            }
-
-            val now = System.currentTimeMillis()
-            if (now - lastProcessedMs < PROCESS_INTERVAL_MS) {
-                reader.acquireLatestImage()?.close()
-                return@setOnImageAvailableListener
-            }
-            lastProcessedMs = now
-
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-            try {
-                val bitmap = imageToBitmap(image, width, height)
-                val cropped = cropSafe(bitmap, CAPTURE_REGION)
-                processFrame(cropped)
-            } finally {
-                image.close()
+            image.use {
+                val now = SystemClock.elapsedRealtime()
+                if (width >= height || now - lastProcessedMs < PROCESS_INTERVAL_MS) {
+                    return@setOnImageAvailableListener
+                }
+                lastProcessedMs = now
+                if (!ForegroundAppChecker.isClashRoyaleForeground(this)) {
+                    confirmation.reset()
+                    return@setOnImageAvailableListener
+                }
+
+                val detection = detectInArena(image, width, height)
+                val play = confirmation.observe(detection, now)
+                if (play != null) uiHandler.post {
+                    if (captureActive) processPlay(play)
+                }
             }
-        }, uiHandler)
+        }, captureHandler)
     }
 
     private fun imageToBitmap(image: android.media.Image, width: Int, height: Int): Bitmap {
@@ -147,19 +162,26 @@ class OverlayService : Service() {
         return bitmap
     }
 
-    private fun cropSafe(bitmap: Bitmap, rect: Rect): Bitmap {
-        val safeRect = Rect(
-            rect.left.coerceIn(0, bitmap.width - 1),
-            rect.top.coerceIn(0, bitmap.height - 1),
-            rect.right.coerceIn(1, bitmap.width),
-            rect.bottom.coerceIn(1, bitmap.height)
-        )
-        return Bitmap.createBitmap(bitmap, safeRect.left, safeRect.top, safeRect.width(), safeRect.height())
+    private fun detectInArena(image: android.media.Image, width: Int, height: Int): Pair<String, Double>? {
+        val frame = imageToBitmap(image, width, height)
+        val screen = Bitmap.createBitmap(frame, 0, 0, width, height)
+        val scaled = TemplateLibrary.scaleFrame(screen)
+        val top = (scaled.height * ARENA_TOP).toInt()
+        val bottom = (scaled.height * ARENA_BOTTOM).toInt()
+        val arena = Bitmap.createBitmap(scaled, 0, top, scaled.width, bottom - top)
+        try {
+            return cardDetector.detect(arena)
+        } finally {
+            arena.recycle()
+            if (scaled !== screen) scaled.recycle()
+            if (screen !== frame) screen.recycle()
+            frame.recycle()
+        }
     }
 
-    private fun processFrame(region: Bitmap) {
-        val detection = cardDetector.detect(region) ?: return
-        val (cardName, confidence) = detection
+    private fun processPlay(play: Pair<String, Double>) {
+        val (cardName, confidence) = play
+        elixirTracker.tick()
         elixirTracker.onCardPlayed(cardName, confidence)
         cycleTracker.onCardPlayed(cardName)
     }
@@ -168,11 +190,18 @@ class OverlayService : Service() {
         uiHandler.post(object : Runnable {
             override fun run() {
                 val inGame = ForegroundAppChecker.isClashRoyaleForeground(this@OverlayService)
-                if (inGame) {
-                    elixirTracker.tick()
-                    updateOverlayText()
-                } else {
-                    showPausedText()
+                when {
+                    !detectorReady -> {
+                        elixirText.text = "Recognition unavailable"
+                        confidenceText.text = "Check deployment samples and restart the overlay."
+                        lastPlayedText.text = ""
+                        predictedText.text = ""
+                    }
+                    captureActive && inGame -> {
+                        elixirTracker.tick()
+                        updateOverlayText()
+                    }
+                    else -> showPausedText()
                 }
                 uiHandler.postDelayed(this, UI_TICK_MS)
             }
@@ -185,7 +214,7 @@ class OverlayService : Service() {
         val last4 = cycleTracker.lastFour()
         lastPlayedText.text = "Last 4: ${if (last4.isEmpty()) "--" else last4.joinToString(", ")}"
         val next = cycleTracker.likelyNext()
-        predictedText.text = "Likely next: ${if (next.isEmpty()) "--" else next.joinToString(", ")}"
+        predictedText.text = "Likely available: ${if (next.isEmpty()) "--" else next.joinToString(", ")}"
     }
 
     private fun showPausedText() {
@@ -290,13 +319,21 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        captureActive = false
         virtualDisplay?.release()
-        imageReader?.close()
+        imageReader?.setOnImageAvailableListener(null, null)
+        val reader = imageReader
+        captureHandler.post {
+            reader?.close()
+            if (::cardDetector.isInitialized) cardDetector.close()
+        }
+        captureThread.quitSafely()
+        mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
         if (::overlayView.isInitialized) {
             windowManager.removeView(overlayView)
         }
         uiHandler.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 }
